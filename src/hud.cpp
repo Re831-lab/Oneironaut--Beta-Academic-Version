@@ -46,7 +46,7 @@ void drawMap() {
     colA(0, 0, 0, 0.45f); rect(ox - 6, oy - H * cp - 6, W * cp + 12, H * cp + 12);
     for (int z = 0; z < H; z++) for (int x = 0; x < W; x++) {
         int i = z * W + x;
-        if (!known[i] && !revealAll) continue;
+        if (!known[i]) continue;
         float rx = ox + x * cp, ry = oy - (z + 1) * cp;
         if (walls[i]) colA(0.28f, 0.28f, 0.36f, 0.9f);
         else {
@@ -59,18 +59,6 @@ void drawMap() {
         rect(rx, ry, cp - 1, cp - 1);
     }
     float mx = ox + px / CELL * cp, my = oy - pz / CELL * cp;
-    if (revealAll) { colA(1, 0.9f, 0.4f, 1); rect(ox + (gateX / CELL - 0.5f) * cp, oy - (gateZ / CELL + 0.5f) * cp, cp - 1, cp - 1); }
-    if (hintTimer > 0) {
-        float ang = atan2f(gateZ - pz, gateX - px);
-        float a = clamp01(hintTimer);
-        float ca = cosf(ang), sa = -sinf(ang);
-        float nx = -sa * 1.5f, ny = ca * 1.5f;
-        float ex = mx + ca * 42, ey = my + sa * 42;
-        colA(1, 0.9f, 0.3f, a);
-        glBegin(GL_QUADS);
-        glVertex2f(mx + nx, my + ny); glVertex2f(ex + nx, ey + ny); glVertex2f(ex - nx, ey - ny); glVertex2f(mx - nx, my - ny);
-        glEnd();
-    }
     float dx = cosf(yaw * PI / 180.0f), dy = -sinf(yaw * PI / 180.0f), ex = -dy, ey = dx;
     glColor3f(1, 1, 1);
     glBegin(GL_TRIANGLES);
@@ -92,7 +80,7 @@ void drawHUD() {
         glColor3f(0.7f, 0.72f, 0.85f);
         textC(winH * 0.50f, "Never walk the same place twice - every revisit costs breath.", GLUT_BITMAP_HELVETICA_12);
         textC(winH * 0.45f, "Find the golden gate to leave each dream.", GLUT_BITMAP_HELVETICA_12);
-        textC(winH * 0.37f, "WASD move   |   SPACE run   |   Mouse look   |   H scan (costs breath)", GLUT_BITMAP_HELVETICA_12);
+        textC(winH * 0.37f, "WASD move   |   SPACE run   |   Mouse look", GLUT_BITMAP_HELVETICA_12);
         textC(winH * 0.33f, "P pause   |   R restart dream   |   F fullscreen   |   ESC quit", GLUT_BITMAP_HELVETICA_12);
         glColor3f(1, 1, 1);
         textC(winH * 0.20f, "Press ENTER");

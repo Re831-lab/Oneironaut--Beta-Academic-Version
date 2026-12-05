@@ -1,11 +1,10 @@
-// render.cpp - lighting (nearest-lights selection), hierarchical arm, gate, 3D scene
+// render.cpp - lighting, arm model, gate, 3D scene
 #include "game.h"
 
-// Only 8 lights exist: LIGHT0..6 = the 7 nearest lamps to the player (re-selected
-// every frame), LIGHT7 = player glow.  Intensity/attenuation depend on breath.
 void setupLights() {
     const Level& L = levels[curLevel];
     float dim = 0.25f + 0.75f * breath;
+    // the 7 nearest lamps to the player get a real OpenGL light each frame
     std::vector<std::pair<float, int> > d;
     for (size_t i = 0; i < lights.size(); i++) {
         float dx = lights[i].x - px, dz = lights[i].z - pz;
@@ -32,6 +31,7 @@ void setupLights() {
         glLightf(l, GL_LINEAR_ATTENUATION, 0.16f + 0.20f * (1.0f - breath));
         glLightf(l, GL_QUADRATIC_ATTENUATION, 0.05f + 0.10f * (1.0f - breath));
     }
+    // LIGHT7: soft ambient light that follows the player
     float a = (0.20f + 0.22f * breath) * (1.0f + lightning * 1.5f);
     float fade = 1.0f - 0.7f * clamp01(lightning);
     GLfloat gamb[4] = { L.sky[0] * a, L.sky[1] * a, L.sky[2] * a, 1 };
@@ -46,7 +46,7 @@ void setupLights() {
     glLightf(GL_LIGHT7, GL_QUADRATIC_ATTENUATION, (0.03f + 0.05f * (1.0f - breath)) * fade);
 }
 
-// Three rotating rings, each from its OWN VBO (3 rings total, not 9).
+// hierarchical model: three rings, each rotating at its own speed
 void drawGate() {
     glDisable(GL_LIGHTING); glDisable(GL_TEXTURE_2D);
     float pulse = 0.8f + 0.2f * sinf(totalTime * 2.5f);
@@ -62,70 +62,97 @@ void drawGate() {
     glEnable(GL_LIGHTING);
 }
 
-void box(float sx, float sy, float sz) {
-    glPushMatrix(); glScalef(sx, sy, sz); glutSolidCube(1.0); glPopMatrix();
-}
+// Arm orientation tweaks (multiples of 90). model.cpp already orients the model
+// so the hand points along -Z; change these only if the hand still looks wrong.
+static const float ARM_ROLL_DEG  = 0.0f;
+static const float ARM_YAW_DEG   = 0.0f;
+static const float ARM_PITCH_DEG = 0.0f;
 
-// Hierarchical model: upper arm -> forearm (+ device) -> wrist -> palm -> fingers/thumb.
-// Each child is positioned relative to its parent using glPushMatrix/glPopMatrix.
 void drawArm() {
-    glClear(GL_DEPTH_BUFFER_BIT);
-    glDisable(GL_TEXTURE_2D);
-    for (int i = 0; i < 7; i++) glDisable(GL_LIGHT0 + i);   // keep LIGHT7 (player glow) alone
-    glEnable(GL_LIGHTING); glEnable(GL_LIGHT0);
+    if (mArm.vbo == 0 || mArm.ibo == 0 || mArm.numIndices <= 0) return;
+    bool tex = (mArm.textureID != 0 && mArm.textureID != 99999);
 
-    float sp = std::min(1.0f, speedNow / WALK);
-    float bob = sinf(bobPhase) * sp;
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glClear(GL_DEPTH_BUFFER_BIT);           // arm never clips into walls
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
 
+    glEnable(GL_LIGHTING);
+    glEnable(GL_LIGHT0);
+    for (int i = 1; i < 8; i++) glDisable(GL_LIGHT0 + i);
+
+    GLfloat ambient[]  = { 0.35f, 0.30f, 0.28f, 1.0f };
+    GLfloat diffuse[]  = { 0.95f, 0.85f, 0.78f, 1.0f };
+    GLfloat specular[] = { 0.25f, 0.25f, 0.25f, 1.0f };
+    GLfloat lightPos[] = { 0.3f, 0.8f, 0.6f, 0.0f };
+    glLightfv(GL_LIGHT0, GL_AMBIENT, ambient);
+    glLightfv(GL_LIGHT0, GL_DIFFUSE, diffuse);
+    glLightfv(GL_LIGHT0, GL_SPECULAR, specular);
+
+    // camera space: the arm is attached to the camera
+    glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
     glLoadIdentity();
-    float e = 0.4f + 0.6f * breath;
-    GLfloat lp[4] = { 0.3f, 0.8f, 0.6f, 0.0f };
-    GLfloat ld[4] = { 0.9f * e, 0.85f * e, 0.8f * e, 1 };
-    GLfloat la[4] = { 0.25f, 0.25f, 0.25f, 1 };
-    glLightfv(GL_LIGHT0, GL_POSITION, lp); glLightfv(GL_LIGHT0, GL_DIFFUSE, ld); glLightfv(GL_LIGHT0, GL_AMBIENT, la);
 
-    // shoulder / upper arm
-    glTranslatef(0.34f, -0.30f + 0.015f * bob, -0.55f);
-    glRotatef(-8.0f, 1, 0, 0); glRotatef(10.0f, 0, 1, 0); glRotatef(6.0f * bob, 1, 0, 0);
-    glColor3f(0.35f, 0.28f, 0.55f);
-    glPushMatrix(); glTranslatef(0, 0, -0.2f); box(0.09f, 0.09f, 0.4f); glPopMatrix();
+    float walkAmt = std::min(1.0f, speedNow / WALK);
+    float swayX = sinf(bobPhase) * 0.018f * walkAmt;
+    float swayY = -fabsf(cosf(bobPhase)) * 0.015f * walkAmt;
+    glTranslatef(swayX, -0.42f + swayY, -0.85f);
+    glRotatef(ARM_PITCH_DEG, 1, 0, 0);
+    glRotatef(ARM_YAW_DEG,   0, 1, 0);
+    glRotatef(ARM_ROLL_DEG,  0, 0, 1);
+    glScalef(0.55f, 0.55f, 0.55f);
 
-    // elbow -> forearm
-    glTranslatef(0, 0, -0.4f);
-    glRotatef(-12.0f + 10.0f * bob, 1, 0, 0); glRotatef(-8.0f, 0, 1, 0);
-    glPushMatrix();
-        glTranslatef(0, 0, -0.18f); glColor3f(0.4f, 0.32f, 0.6f); box(0.075f, 0.075f, 0.36f);
-        glPushMatrix();   // the recording device on the forearm
-            glTranslatef(0, 0.055f, 0); glColor3f(0.12f, 0.12f, 0.15f); box(0.10f, 0.025f, 0.20f);
-            glDisable(GL_LIGHTING);
-            float pulse = hintTimer > 0 ? 0.5f + 0.5f * sinf(totalTime * 12.0f) : 1.0f;
-            glColor3f((1.0f - breath) * pulse, (0.3f + 0.7f * breath) * pulse, 0.8f * pulse);
-            glTranslatef(0, 0.015f, 0); box(0.08f, 0.005f, 0.15f);
-            glEnable(GL_LIGHTING);
-        glPopMatrix();
-    glPopMatrix();
+    glLightfv(GL_LIGHT0, GL_POSITION, lightPos);
 
-    // wrist -> palm -> fingers + thumb
-    glTranslatef(0, 0, -0.36f);
-    glRotatef(5.0f * bob, 0, 0, 1);
-    glColor3f(0.30f, 0.24f, 0.48f); box(0.09f, 0.085f, 0.04f);
-    glColor3f(0.9f, 0.75f, 0.65f);
-    glPushMatrix(); glTranslatef(0, 0, -0.07f); box(0.08f, 0.035f, 0.10f); glPopMatrix();
-    for (int i = 0; i < 4; i++) {
-        float len = (i == 1 || i == 2) ? 0.07f : 0.06f;
-        glPushMatrix(); glTranslatef(-0.03f + 0.02f * i, 0, -0.14f - (len - 0.06f) * 0.5f); box(0.016f, 0.02f, len); glPopMatrix();
+    GLfloat matAmbient[]  = { 0.65f, 0.55f, 0.50f, 1.0f };
+    GLfloat matDiffuse[]  = { 0.90f, 0.75f, 0.68f, 1.0f };
+    GLfloat matSpecular[] = { 0.15f, 0.15f, 0.15f, 1.0f };
+    glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, matAmbient);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, matDiffuse);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, matSpecular);
+    glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 20.0f);
+
+    if (tex) {
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, mArm.textureID);
+        glColor3f(1.0f, 1.0f, 1.0f);
+    } else {
+        glDisable(GL_TEXTURE_2D);
+        glColor3f(0.85f, 0.65f, 0.55f);
     }
-    glPushMatrix(); glTranslatef(0.05f, 0, -0.08f); glRotatef(35, 0, 1, 0); box(0.016f, 0.02f, 0.06f); glPopMatrix();
+
+    const GLsizei stride = 8 * sizeof(float);
+    glBindBuffer(GL_ARRAY_BUFFER, mArm.vbo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mArm.ibo);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_NORMAL_ARRAY);
+    glVertexPointer(3, GL_FLOAT, stride, (void*)0);
+    glNormalPointer(GL_FLOAT, stride, (void*)(3 * sizeof(float)));
+    if (tex) {
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glTexCoordPointer(2, GL_FLOAT, stride, (void*)(6 * sizeof(float)));
+    }
+
+    glDrawElements(GL_TRIANGLES, mArm.numIndices, GL_UNSIGNED_INT, 0);
+
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_NORMAL_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
     glPopMatrix();
+    glPopAttrib();
 }
 
 void display() {
     const Level& L = levels[curLevel];
     float dim = 0.3f + 0.7f * breath;
     float f = lightning * 0.5f;
-    GLfloat sky[4] = { clamp01(L.sky[0] * dim + f), clamp01(L.sky[1] * dim + f), clamp01(L.sky[2] * dim + f), 1 };
-    glClearColor(sky[0], sky[1], sky[2], 1);
+    glClearColor(clamp01(L.sky[0] * dim + f), clamp01(L.sky[1] * dim + f), clamp01(L.sky[2] * dim + f), 1);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     if (state != ST_TITLE) {
@@ -141,20 +168,16 @@ void display() {
         if (L.cycleColors) hsv2rgb(totalTime * 0.05f, 0.45f, 1.0f, wc);
         else setc(wc, L.wallTint[0], L.wallTint[1], L.wallTint[2]);
 
-        glEnable(GL_TEXTURE_2D);
+        if (texFloor) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, texFloor); }
+        else glDisable(GL_TEXTURE_2D);
+        glColor3fv(L.floorTint); meshDraw(mFloor, texFloor != 0);
 
-        // floor (textured, tinted by the dream color)
-        glBindTexture(GL_TEXTURE_2D, texFloor);
-        glColor3fv(L.floorTint); meshDraw(mFloor, true);
-
-        // walls (textured again, tinted by the dream color)
-        glBindTexture(GL_TEXTURE_2D, texWall);
-        glColor3fv(wc); meshDraw(mWall, true);
-
+        if (texWall) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, texWall); }
+        else glDisable(GL_TEXTURE_2D);
+        glColor3fv(wc); meshDraw(mWall, texWall != 0);
         glBindTexture(GL_TEXTURE_2D, 0);
         glDisable(GL_TEXTURE_2D);
 
-        // mammatus ceiling (untextured)
         glColor3f(wc[0] * 0.8f, wc[1] * 0.8f, wc[2] * 0.85f); meshDraw(mCloudCeil, false);
 
         drawGate();

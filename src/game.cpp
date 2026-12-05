@@ -19,13 +19,10 @@ float dirX = 0, dirY = 0, dirZ = -1;
 float bobPhase = 0, speedNow = 0;
 int   curCX = -1, curCZ = -1;
 bool  keys[256] = { false };
-int   lastKeyT[256] = { 0 };
 
 float breath = 1.0f;
 float levelTime = 0, totalTime = 0, introT = 0, fadeA = 0;
 float damageFlash = 0, msgTimer = 0, lightning = 0, lightningTimer = 3.0f;
-float hintTimer = 0;
-bool  revealAll = false;
 int   revisits = 0;
 
 int  winW = 960, winH = 600, centerX = 480, centerY = 300;
@@ -33,15 +30,15 @@ bool mouseReady = false, fullscreen = false;
 int  savedX = 60, savedY = 40, savedW = 960, savedH = 600;
 int  lastT = 0;
 
-Mesh mFloor, mWall, mCloudCeil, mDecor;
+Mesh mFloor, mWall, mCloudCeil;
 Mesh mGate[3];
+MeshEntry mArm;
 GLuint texWall = 0, texFloor = 0;
 unsigned rngState = 1;
 
 void  setc(float* a, float r, float g, float b) { a[0] = r; a[1] = g; a[2] = b; }
 float clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 
-// No blending allowed: composite (r,g,b,a) manually against a fixed background.
 void colA(float r, float g, float b, float a, float bgR, float bgG, float bgB) {
     glColor3f(r * a + bgR * (1 - a), g * a + bgG * (1 - a), b * a + bgB * (1 - a));
 }
@@ -59,7 +56,6 @@ void hsv2rgb(float h, float s, float v, float* o) {
 }
 
 unsigned rnd() { rngState = rngState * 1664525u + 1013904223u; return rngState >> 8; }
-float rndf() { return (rnd() % 1000) / 1000.0f; }
 
 bool isWall(int cx, int cz) {
     if (cx < 0 || cz < 0 || cx >= W || cz >= H) return true;
