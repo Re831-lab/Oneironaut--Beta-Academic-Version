@@ -50,4 +50,4 @@ This project uses [vcpkg](https://github.com/microsoft/vcpkg) for its libraries.
 
 ## Author
 
-Rasha Zreiq
+Rasha 
