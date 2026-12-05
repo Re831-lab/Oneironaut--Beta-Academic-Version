@@ -1,7 +1,7 @@
 # Oneironaut
 
 A 3D first-person lucid dream game built with C++, FreeGLUT, OpenGL, DevIL, and Assimp.
-Academic project for the Computer Graphics course (2025/2026).
+Academic project for the Computer Graphics course 
 
 You play Noira, a girl who knows she is dreaming but cannot wake up. To escape, she must travel through three dream worlds and find the golden gate in each one. The core rule: never walk the same place twice. Every revisit drains the breath meter, and if it reaches zero, the dream swallows you.
 
